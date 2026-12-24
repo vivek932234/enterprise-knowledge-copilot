@@ -27,7 +27,9 @@ COPY --chown=appuser:appuser app ./app
 COPY --chown=appuser:appuser migrations ./migrations
 COPY --chown=appuser:appuser alembic.ini pyproject.toml ./
 
-RUN mkdir -p /app/storage && chown -R appuser:appuser /app/storage
+RUN mkdir -p /app/storage \
+    && chown -R appuser:appuser /app/storage \
+    && chmod -R u+rwX,go+rX,go-w /app/app /app/migrations /app/alembic.ini /app/pyproject.toml
 
 USER appuser
 

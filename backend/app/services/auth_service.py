@@ -205,7 +205,7 @@ class AuthService:
         await set_tenant_context(self._session, record.organization_id)
         now = datetime.now(UTC)
 
-        # Reuse detection: if an already-revoked/rotated token is presented, revoke the entire family.
+        # Reuse detection: if a rotated/revoked token is replayed, revoke the family.
         if record.revoked_at is not None or record.replaced_by_id is not None:
             await self._tokens.revoke_family(record.family_id)
             await self._audits.record(
@@ -238,7 +238,10 @@ class AuthService:
         if user is None or not user.is_active:
             await self._tokens.revoke_family(record.family_id)
             await self._session.commit()
-            raise AuthenticationError("Account is inactive or unavailable.", code="ACCOUNT_DISABLED")
+            raise AuthenticationError(
+                "Account is inactive or unavailable.",
+                code="ACCOUNT_DISABLED",
+            )
 
         organization = await self._orgs.get_by_id(org_id)
         if organization is None:

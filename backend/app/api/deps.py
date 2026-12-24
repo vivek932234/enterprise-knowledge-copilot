@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import AsyncGenerator, Callable
+from typing import Annotated
 
 from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -30,10 +31,15 @@ async def get_db_session(request: Request) -> AsyncGenerator[AsyncSession, None]
         yield session
 
 
+SettingsDep = Annotated[Settings, Depends(get_app_settings)]
+DbSessionDep = Annotated[AsyncSession, Depends(get_db_session)]
+BearerCredsDep = Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)]
+
+
 async def get_current_user(
-    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
-    session: AsyncSession = Depends(get_db_session),
-    settings: Settings = Depends(get_app_settings),
+    credentials: BearerCredsDep,
+    session: DbSessionDep,
+    settings: SettingsDep,
 ) -> User:
     """Validate Bearer JWT, enforce active user, and set PostgreSQL RLS tenant context."""
     if credentials is None or credentials.scheme.lower() != "bearer":
@@ -55,11 +61,14 @@ async def get_current_user(
     return user
 
 
+CurrentUserDep = Annotated[User, Depends(get_current_user)]
+
+
 def require_roles(*allowed_roles: UserRole) -> Callable[..., object]:
     """Build a FastAPI dependency restricting an endpoint to the given RBAC roles."""
     allowed_set = set(allowed_roles)
 
-    async def _guard(current_user: User = Depends(get_current_user)) -> User:
+    async def _guard(current_user: CurrentUserDep) -> User:
         if current_user.role not in allowed_set:
             raise ForbiddenError("You do not have permission to perform this action.")
         return current_user

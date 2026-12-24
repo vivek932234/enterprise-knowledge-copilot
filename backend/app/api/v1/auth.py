@@ -3,13 +3,11 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Request, Response, status
-from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_app_settings, get_current_user, get_db_session
+from app.api.deps import CurrentUserDep, DbSessionDep, SettingsDep
 from app.core.config import Settings
 from app.core.exceptions import AuthenticationError
 from app.core.rate_limit import rate_limit
-from app.models.user import User
 from app.repositories.organization_repository import OrganizationRepository
 from app.schemas.auth import (
     AcceptInviteRequest,
@@ -69,8 +67,8 @@ async def register(
     payload: RegisterRequest,
     request: Request,
     response: Response,
-    session: AsyncSession = Depends(get_db_session),
-    settings: Settings = Depends(get_app_settings),
+    session: DbSessionDep,
+    settings: SettingsDep,
 ) -> TokenResponse:
     service = AuthService(session, settings)
     tokens = await service.register(
@@ -92,8 +90,8 @@ async def login(
     payload: LoginRequest,
     request: Request,
     response: Response,
-    session: AsyncSession = Depends(get_db_session),
-    settings: Settings = Depends(get_app_settings),
+    session: DbSessionDep,
+    settings: SettingsDep,
 ) -> TokenResponse:
     service = AuthService(session, settings)
     tokens = await service.login(
@@ -114,9 +112,9 @@ async def login(
 async def refresh_tokens(
     request: Request,
     response: Response,
+    session: DbSessionDep,
+    settings: SettingsDep,
     payload: RefreshRequest | None = None,
-    session: AsyncSession = Depends(get_db_session),
-    settings: Settings = Depends(get_app_settings),
 ) -> TokenResponse:
     raw_token = (
         payload.refresh_token
@@ -148,9 +146,9 @@ async def refresh_tokens(
 async def logout(
     request: Request,
     response: Response,
+    session: DbSessionDep,
+    settings: SettingsDep,
     payload: LogoutRequest | None = None,
-    session: AsyncSession = Depends(get_db_session),
-    settings: Settings = Depends(get_app_settings),
 ) -> dict[str, str]:
     raw_token = (
         payload.refresh_token
@@ -174,8 +172,8 @@ async def accept_invite(
     payload: AcceptInviteRequest,
     request: Request,
     response: Response,
-    session: AsyncSession = Depends(get_db_session),
-    settings: Settings = Depends(get_app_settings),
+    session: DbSessionDep,
+    settings: SettingsDep,
 ) -> TokenResponse:
     service = AuthService(session, settings)
     tokens = await service.accept_invite(
@@ -189,8 +187,8 @@ async def accept_invite(
 
 @router.get("/me", response_model=AuthMeResponse, summary="Get authenticated user and workspace")
 async def get_me(
-    current_user: User = Depends(get_current_user),
-    session: AsyncSession = Depends(get_db_session),
+    current_user: CurrentUserDep,
+    session: DbSessionDep,
 ) -> AuthMeResponse:
     org = await OrganizationRepository(session).get_by_id(current_user.organization_id)
     if org is None:
@@ -205,8 +203,8 @@ async def get_me(
 async def update_me(
     payload: UpdateProfileRequest,
     request: Request,
-    current_user: User = Depends(get_current_user),
-    session: AsyncSession = Depends(get_db_session),
+    current_user: CurrentUserDep,
+    session: DbSessionDep,
 ) -> UserSummary:
     updated = await UserService(session).update_own_profile(
         current_user=current_user,

@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import uuid
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Request, status
-from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_db_session, require_roles
+from app.api.deps import DbSessionDep, require_roles
 from app.models.enums import UserRole
 from app.models.user import User
 from app.schemas.auth import (
@@ -25,14 +25,17 @@ router = APIRouter(prefix="/users", tags=["users"])
 _READ_ROLES = (UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.MANAGER)
 _ADMIN_ROLES = (UserRole.SUPER_ADMIN, UserRole.ADMIN)
 
+ReadUserDep = Annotated[User, Depends(require_roles(*_READ_ROLES))]
+AdminUserDep = Annotated[User, Depends(require_roles(*_ADMIN_ROLES))]
+
 
 @router.get("", response_model=PaginatedUsersResponse, summary="List users in organization")
 async def list_users(
+    current_user: ReadUserDep,
+    session: DbSessionDep,
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
     search: str | None = Query(default=None, max_length=200),
-    current_user: User = Depends(require_roles(*_READ_ROLES)),
-    session: AsyncSession = Depends(get_db_session),
 ) -> PaginatedUsersResponse:
     rows, total = await UserService(session).list_users(
         organization_id=current_user.organization_id,
@@ -51,8 +54,8 @@ async def list_users(
 @router.get("/{user_id}", response_model=UserSummary, summary="Get user in organization")
 async def get_user(
     user_id: uuid.UUID,
-    current_user: User = Depends(require_roles(*_READ_ROLES)),
-    session: AsyncSession = Depends(get_db_session),
+    current_user: ReadUserDep,
+    session: DbSessionDep,
 ) -> UserSummary:
     user = await UserService(session).get_user_in_org(
         user_id=user_id, organization_id=current_user.organization_id
@@ -69,8 +72,8 @@ async def get_user(
 async def invite_user(
     payload: InviteUserRequest,
     request: Request,
-    current_user: User = Depends(require_roles(*_ADMIN_ROLES)),
-    session: AsyncSession = Depends(get_db_session),
+    current_user: AdminUserDep,
+    session: DbSessionDep,
 ) -> InviteCreatedResponse:
     invite, raw_token = await UserService(session).invite_user(
         actor=current_user,
@@ -89,8 +92,8 @@ async def update_user(
     user_id: uuid.UUID,
     payload: UpdateUserRequest,
     request: Request,
-    current_user: User = Depends(require_roles(*_ADMIN_ROLES)),
-    session: AsyncSession = Depends(get_db_session),
+    current_user: AdminUserDep,
+    session: DbSessionDep,
 ) -> UserSummary:
     updated = await UserService(session).update_user(
         actor=current_user,
@@ -108,8 +111,8 @@ async def update_user(
 async def delete_user(
     user_id: uuid.UUID,
     request: Request,
-    current_user: User = Depends(require_roles(*_ADMIN_ROLES)),
-    session: AsyncSession = Depends(get_db_session),
+    current_user: AdminUserDep,
+    session: DbSessionDep,
 ) -> dict[str, str]:
     await UserService(session).deactivate_user(
         actor=current_user,

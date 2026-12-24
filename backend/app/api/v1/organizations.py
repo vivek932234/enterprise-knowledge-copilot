@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import uuid
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request
-from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user, get_db_session, require_roles
+from app.api.deps import CurrentUserDep, DbSessionDep, require_roles
 from app.models.enums import UserRole
 from app.models.user import User
 from app.schemas.auth import InvitationResponse
@@ -18,6 +18,7 @@ from app.services.user_service import UserService
 router = APIRouter(prefix="/organizations", tags=["organizations"])
 
 _ADMIN_ROLES = (UserRole.SUPER_ADMIN, UserRole.ADMIN)
+AdminUserDep = Annotated[User, Depends(require_roles(*_ADMIN_ROLES))]
 
 
 @router.get(
@@ -26,8 +27,8 @@ _ADMIN_ROLES = (UserRole.SUPER_ADMIN, UserRole.ADMIN)
     summary="Get current organization and settings",
 )
 async def get_current_organization(
-    current_user: User = Depends(get_current_user),
-    session: AsyncSession = Depends(get_db_session),
+    current_user: CurrentUserDep,
+    session: DbSessionDep,
 ) -> OrganizationDetailResponse:
     org = await OrganizationService(session).get_current(current_user.organization_id)
     return OrganizationDetailResponse.model_validate(org)
@@ -41,8 +42,8 @@ async def get_current_organization(
 async def update_current_organization(
     payload: UpdateOrganizationRequest,
     request: Request,
-    current_user: User = Depends(require_roles(*_ADMIN_ROLES)),
-    session: AsyncSession = Depends(get_db_session),
+    current_user: AdminUserDep,
+    session: DbSessionDep,
 ) -> OrganizationDetailResponse:
     org = await OrganizationService(session).update_current(
         actor=current_user,
@@ -58,8 +59,8 @@ async def update_current_organization(
     summary="List organization invitations",
 )
 async def list_invitations(
-    current_user: User = Depends(require_roles(*_ADMIN_ROLES)),
-    session: AsyncSession = Depends(get_db_session),
+    current_user: AdminUserDep,
+    session: DbSessionDep,
 ) -> list[InvitationResponse]:
     invites = await UserService(session).list_invitations(
         organization_id=current_user.organization_id
@@ -74,8 +75,8 @@ async def list_invitations(
 async def revoke_invitation(
     invitation_id: uuid.UUID,
     request: Request,
-    current_user: User = Depends(require_roles(*_ADMIN_ROLES)),
-    session: AsyncSession = Depends(get_db_session),
+    current_user: AdminUserDep,
+    session: DbSessionDep,
 ) -> dict[str, str]:
     await UserService(session).revoke_invitation(
         actor=current_user,

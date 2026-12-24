@@ -36,10 +36,10 @@ async def test_full_auth_rbac_tenant_isolation_and_rls_lifecycle() -> None:
     app = create_app(settings, db_manager=db_manager, redis_manager=redis_manager)
 
     suffix = uuid.uuid4().hex[:8]
-    email_a = f"admin-a-{suffix}@example.test"
-    email_b = f"admin-b-{suffix}@example.test"
-    emp_email = f"emp-a-{suffix}@example.test"
-    viewer_email = f"viewer-a-{suffix}@example.test"
+    email_a = f"admin-a-{suffix}@example.com"
+    email_b = f"admin-b-{suffix}@example.com"
+    emp_email = f"emp-a-{suffix}@example.com"
+    viewer_email = f"viewer-a-{suffix}@example.com"
     strong_pw = "Str0ng!Pass#2026"
     created_org_ids: list[uuid.UUID] = []
 
@@ -189,8 +189,9 @@ async def test_full_auth_rbac_tenant_isolation_and_rls_lifecycle() -> None:
             created_org_ids.append(org_b_id)
             headers_b = {"Authorization": f"Bearer {data_b['access_token']}"}
 
-            # Admin A cannot read, update, or delete Admin B (returns 404 to prevent leakage)
-            assert (await client.get(f"/api/v1/users/{user_b_id}", headers=headers_a)).status_code == 404
+            # Admin A cannot read, update, or delete Admin B (404 avoids leakage)
+            get_b = await client.get(f"/api/v1/users/{user_b_id}", headers=headers_a)
+            assert get_b.status_code == 404
             assert (
                 await client.patch(
                     f"/api/v1/users/{user_b_id}",
@@ -209,7 +210,7 @@ async def test_full_auth_rbac_tenant_isolation_and_rls_lifecycle() -> None:
             super_invite = await client.post(
                 "/api/v1/users/invite",
                 headers=headers_a,
-                json={"email": f"sa-{suffix}@example.test", "role": "SUPER_ADMIN"},
+                json={"email": f"sa-{suffix}@example.com", "role": "SUPER_ADMIN"},
             )
             assert super_invite.status_code == 403
 
@@ -341,7 +342,8 @@ async def test_full_auth_rbac_tenant_isolation_and_rls_lifecycle() -> None:
                 with pytest.raises(DBAPIError):
                     await session.execute(
                         text(
-                            "INSERT INTO support_tickets (id, organization_id, title, description, status, priority) "
+                            "INSERT INTO support_tickets "
+                            "(id, organization_id, title, description, status, priority) "
                             "VALUES (gen_random_uuid(), :oid, 'bad', 'bad', 'OPEN', 'LOW')"
                         ),
                         {"oid": str(org_a_id)},
