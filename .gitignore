@@ -30,7 +30,9 @@ test-results/
 *.tsbuildinfo
 
 # Local runtime storage & logs
-storage/
+# Local runtime storage & logs
+/storage/
+!/backend/app/storage/
 uploads/
 logs/
 *.log
